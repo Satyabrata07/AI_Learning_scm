@@ -8,7 +8,11 @@ function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [orders, setOrders] = useState([]);
+
+  // Dashboard statistics
   const [totalPurchaseOrders, setTotalPurchaseOrders] = useState(0);
+  const [pendingPurchaseOrders, setPendingPurchaseOrders] = useState(0);
+  const [approvedPurchaseOrders, setApprovedPurchaseOrders] = useState(0);
 
   // Calculate total procurement value from Purchase Orders
   const totalProcurementValue = orders.reduce((total, order) => {
@@ -36,14 +40,14 @@ function Dashboard() {
       description: 'Live database records',
     },
     {
-      title: 'Active Shipments',
-      value: '—',
-      description: 'Shipment module not configured',
+      title: 'Pending Purchase Orders',
+      value: loading ? '...' : pendingPurchaseOrders.toLocaleString(),
+      description: 'Awaiting approval',
     },
     {
-      title: 'Delayed Shipments',
-      value: '—',
-      description: 'Shipment module not configured',
+      title: 'Approved Purchase Orders',
+      value: loading ? '...' : approvedPurchaseOrders.toLocaleString(),
+      description: 'Approved orders',
     },
     {
       title: 'Total Procurement Value',
@@ -92,8 +96,17 @@ function Dashboard() {
 
         const statsData = await statsResponse.json();
 
+        // Update Dashboard statistics
         setTotalPurchaseOrders(
           statsData.total_purchase_orders
+        );
+
+        setPendingPurchaseOrders(
+          statsData.pending_purchase_orders
+        );
+
+        setApprovedPurchaseOrders(
+          statsData.approved_purchase_orders
         );
 
       } catch (error) {

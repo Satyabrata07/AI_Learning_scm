@@ -50,6 +50,11 @@ class PurchaseOrderResponse(BaseModel):
 # Schema for Purchase Order statistics
 # ==========================================
 
+
 class PurchaseOrderStats(BaseModel):
 
     total_purchase_orders: int
+    pending_purchase_orders: int
+    approved_purchase_orders: int
+    total_procurement_value: float
+

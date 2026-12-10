@@ -36,14 +36,14 @@ def get_purchase_orders(db: Session = Depends(get_db)):
 
 
 # GET: Retrieve Purchase Order statistics
+
 @router.get("/stats", response_model=PurchaseOrderStats)
 def get_purchase_order_stats(db: Session = Depends(get_db)):
 
-    total_orders = purchase_order_service.get_purchase_order_count(db)
+    stats = purchase_order_service.get_purchase_order_stats(db)
 
-    return {
-        "total_purchase_orders": total_orders
-    }
+    return stats
+
 
 
 # POST: Create a new Purchase Order

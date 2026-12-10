@@ -1,5 +1,6 @@
 
 from sqlalchemy.orm import Session
+from sqlalchemy import func
 
 from models import PurchaseOrderDB
 from schemas.purchase_order import (
@@ -112,3 +113,30 @@ def delete_purchase_order(
     db.commit()
 
     return existing_order
+
+# ==========================================
+# GET: Retrieve Purchase Order statistics
+# ==========================================
+
+def get_purchase_order_stats(db: Session):
+
+    total_orders = db.query(PurchaseOrderDB).count()
+
+    pending_orders = db.query(PurchaseOrderDB).filter(
+        PurchaseOrderDB.status == "Pending"
+    ).count()
+
+    approved_orders = db.query(PurchaseOrderDB).filter(
+        PurchaseOrderDB.status == "Approved"
+    ).count()
+
+    total_value = db.query(
+        func.coalesce(func.sum(PurchaseOrderDB.amount), 0)
+    ).scalar()
+
+    return {
+        "total_purchase_orders": total_orders,
+        "pending_purchase_orders": pending_orders,
+        "approved_purchase_orders": approved_orders,
+        "total_procurement_value": total_value
+    }
