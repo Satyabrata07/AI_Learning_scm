@@ -4,7 +4,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from database import engine, Base
 import models
-from routers import purchase_orders
+
+from routers import purchase_orders, mappings, ingestion
 
 
 # Create database tables
@@ -29,11 +30,12 @@ app.add_middleware(
 )
 
 
-# Register Purchase Order routes
+# Register API routes
 app.include_router(purchase_orders.router)
+app.include_router(mappings.router)
+app.include_router(ingestion.router)
 
 
-# Home endpoint
 @app.get("/")
 def home():
     return {
@@ -42,7 +44,6 @@ def home():
     }
 
 
-# Greeting endpoint
 @app.get("/greet")
 def greet(name: str):
     return {

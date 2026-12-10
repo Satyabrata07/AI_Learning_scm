@@ -3,6 +3,7 @@ function Sidebar({ activePage, onNavigate }) {
   const menuItems = [
     { id: 'overview', label: 'Overview', icon: '▦' },
     { id: 'purchase-orders', label: 'Purchase Orders', icon: '▤' },
+    { id: 'data-mapping', label: 'Data Mapping', icon: '⇄' },
     { id: 'shipments', label: 'Shipments', icon: '⇄' },
     { id: 'inventory', label: 'Inventory', icon: '▣' },
     { id: 'cost-analysis', label: 'Cost Analysis', icon: '◈' },

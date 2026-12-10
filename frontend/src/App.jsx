@@ -1,7 +1,7 @@
 
 import { useState } from 'react';
 import './App.css';
-
+import DataMapping from './pages/DataMapping';
 import Sidebar from './components/Sidebar';
 import Dashboard from './pages/Dashboard';
 import PurchaseOrders from './pages/PurchaseOrders';
@@ -12,10 +12,14 @@ function App() {
   function renderPage() {
     switch (activePage) {
       case 'overview':
-        return <Dashboard />;
+        return <Dashboard key="overview" />;
 
       case 'purchase-orders':
-        return <PurchaseOrders />;
+        return <PurchaseOrders key="purchase-orders" />;
+
+      case 'data-mapping':
+  return <DataMapping key="data-mapping" />;
+        
 
       default:
         return (
