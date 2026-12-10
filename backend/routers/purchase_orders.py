@@ -28,7 +28,8 @@ def get_purchase_orders(db: Session = Depends(get_db)):
             "supplier": order.supplier,
             "date": order.date.strftime("%d %b %Y"),
             "amount": f"${order.amount:,.0f}",
-            "status": order.status
+            "status": order.status,
+            "notes": order.notes
         }
         for order in orders
     ]
@@ -67,7 +68,8 @@ def create_purchase_order(
             "supplier": new_order.supplier,
             "date": new_order.date.strftime("%d %b %Y"),
             "amount": f"${new_order.amount:,.0f}",
-            "status": new_order.status
+            "status": new_order.status,
+            "notes": new_order.notes
         }
     }
 

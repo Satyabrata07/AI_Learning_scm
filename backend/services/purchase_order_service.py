@@ -2,24 +2,40 @@
 from sqlalchemy.orm import Session
 
 from models import PurchaseOrderDB
-from schemas.purchase_order import PurchaseOrderCreate, PurchaseOrderUpdate
+from schemas.purchase_order import (
+    PurchaseOrderCreate,
+    PurchaseOrderUpdate,
+)
 
 
-# Retrieve all Purchase Orders
+# ==========================================
+# GET: Retrieve all Purchase Orders
+# ==========================================
+
 def get_all_purchase_orders(db: Session):
 
     return db.query(PurchaseOrderDB).all()
 
 
-# Retrieve total Purchase Order count
+# ==========================================
+# GET: Retrieve total Purchase Order count
+# ==========================================
+
 def get_purchase_order_count(db: Session):
 
     return db.query(PurchaseOrderDB).count()
 
 
-# Create a Purchase Order
-def create_purchase_order(db: Session, order: PurchaseOrderCreate):
+# ==========================================
+# POST: Create a Purchase Order
+# ==========================================
 
+def create_purchase_order(
+    db: Session,
+    order: PurchaseOrderCreate
+):
+
+    # Check whether the Purchase Order already exists
     existing_order = db.query(PurchaseOrderDB).filter(
         PurchaseOrderDB.id == order.id
     ).first()
@@ -27,12 +43,14 @@ def create_purchase_order(db: Session, order: PurchaseOrderCreate):
     if existing_order:
         return None
 
+    # Create new Purchase Order
     new_order = PurchaseOrderDB(
         id=order.id,
         supplier=order.supplier,
         date=order.date,
         amount=order.amount,
-        status=order.status
+        status=order.status,
+        notes=order.notes
     )
 
     db.add(new_order)
@@ -42,13 +60,17 @@ def create_purchase_order(db: Session, order: PurchaseOrderCreate):
     return new_order
 
 
-# Update a Purchase Order
+# ==========================================
+# PUT: Update an existing Purchase Order
+# ==========================================
+
 def update_purchase_order(
     db: Session,
     order_id: str,
     order: PurchaseOrderUpdate
 ):
 
+    # Find existing Purchase Order
     existing_order = db.query(PurchaseOrderDB).filter(
         PurchaseOrderDB.id == order_id
     ).first()
@@ -56,10 +78,12 @@ def update_purchase_order(
     if not existing_order:
         return None
 
+    # Update Purchase Order details
     existing_order.supplier = order.supplier
     existing_order.date = order.date
     existing_order.amount = order.amount
     existing_order.status = order.status
+    existing_order.notes = order.notes
 
     db.commit()
     db.refresh(existing_order)
@@ -67,9 +91,16 @@ def update_purchase_order(
     return existing_order
 
 
-# Delete a Purchase Order
-def delete_purchase_order(db: Session, order_id: str):
+# ==========================================
+# DELETE: Delete a Purchase Order
+# ==========================================
 
+def delete_purchase_order(
+    db: Session,
+    order_id: str
+):
+
+    # Find existing Purchase Order
     existing_order = db.query(PurchaseOrderDB).filter(
         PurchaseOrderDB.id == order_id
     ).first()

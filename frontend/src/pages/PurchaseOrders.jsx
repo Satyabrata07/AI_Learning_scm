@@ -20,6 +20,7 @@ function PurchaseOrders() {
     date: '',
     amount: '',
     status: 'Pending',
+    notes: '',
   });
 
   // GET: Load Purchase Orders from database
@@ -68,6 +69,7 @@ function PurchaseOrders() {
       date: '',
       amount: '',
       status: 'Pending',
+      notes: '',
     });
 
     setEditingOrderId(null);
@@ -89,7 +91,7 @@ function PurchaseOrders() {
       !formData.amount ||
       Number(formData.amount) <= 0
     ) {
-      alert('Please fill in all fields with valid values.');
+      alert('Please fill in all required fields with valid values.');
       return;
     }
 
@@ -113,6 +115,7 @@ function PurchaseOrders() {
       date: formData.date,
       amount: Number(formData.amount),
       status: formData.status,
+      notes: formData.notes.trim() || null,
     };
 
     try {
@@ -218,6 +221,7 @@ function PurchaseOrders() {
       date: formattedDate,
       amount: String(order.amount).replace(/[$,]/g, ''),
       status: order.status,
+      notes: order.notes || '',
     });
 
     setEditingOrderId(order.id);
@@ -332,6 +336,21 @@ function PurchaseOrders() {
               </select>
             </div>
 
+            <div className="form-group">
+              <label>Notes</label>
+              <textarea
+                rows="3"
+                placeholder="Enter additional purchase order notes"
+                value={formData.notes}
+                onChange={(event) =>
+                  setFormData({
+                    ...formData,
+                    notes: event.target.value,
+                  })
+                }
+              />
+            </div>
+
           </div>
 
           <div className="form-actions">
@@ -409,6 +428,7 @@ function PurchaseOrders() {
                   <th>Order Date</th>
                   <th>Amount</th>
                   <th>Status</th>
+                  <th>Notes</th>
                   <th>Actions</th>
                 </tr>
               </thead>
@@ -430,6 +450,8 @@ function PurchaseOrders() {
                         {po.status}
                       </span>
                     </td>
+
+                    <td>{po.notes || '—'}</td>
 
                     <td>
                       <button
@@ -454,7 +476,7 @@ function PurchaseOrders() {
 
                 {filteredOrders.length === 0 && (
                   <tr>
-                    <td colSpan="6">
+                    <td colSpan="7">
                       No Purchase Orders found.
                     </td>
                   </tr>

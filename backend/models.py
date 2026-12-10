@@ -12,3 +12,4 @@ class PurchaseOrderDB(Base):
     date = Column(Date, nullable=False)
     amount = Column(Float, nullable=False)
     status = Column(String, nullable=False)
+    notes = Column(String, nullable=True)
