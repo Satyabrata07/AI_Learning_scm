@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 
 def create_import_table(db: Session):
-    """Create a common table for imported worksheet records."""
+    """Create the common import table without committing the transaction."""
 
     db.execute(text("""
         CREATE TABLE IF NOT EXISTS imported_sheet_records (
@@ -19,8 +19,6 @@ def create_import_table(db: Session):
         )
     """))
 
-    db.commit()
-
 
 def clean_value(value):
     """Convert Excel/Pandas values into JSON-compatible values."""
@@ -28,7 +26,7 @@ def clean_value(value):
     if pd.isna(value):
         return None
 
-    if isinstance(value, (pd.Timestamp,)):
+    if isinstance(value, pd.Timestamp):
         return value.isoformat()
 
     if hasattr(value, "item"):
@@ -42,9 +40,9 @@ def clean_value(value):
 
 def load_dataframe(db: Session, sheet_name: str, dataframe: pd.DataFrame):
     """
-    Insert or update records from one worksheet.
+    Insert or update worksheet records.
 
-    Records are identified using their worksheet primary key.
+    Does not commit. The calling API controls the transaction.
     """
 
     primary_keys = {
@@ -72,73 +70,66 @@ def load_dataframe(db: Session, sheet_name: str, dataframe: pd.DataFrame):
     inserted = 0
     updated = 0
 
-    try:
-        for _, row in dataframe.iterrows():
+    for _, row in dataframe.iterrows():
 
-            record = {
-                column: clean_value(value)
-                for column, value in row.to_dict().items()
+        record = {
+            column: clean_value(value)
+            for column, value in row.to_dict().items()
+        }
+
+        key_value = record.get(primary_key)
+
+        if key_value is None:
+            raise ValueError(
+                f"Missing primary key in worksheet {sheet_name}."
+            )
+
+        record_key = str(key_value)
+        record_json = json.dumps(record, default=str)
+
+        existing = db.execute(
+            text("""
+                SELECT id
+                FROM imported_sheet_records
+                WHERE sheet_name = :sheet_name
+                AND record_key = :record_key
+            """),
+            {
+                "sheet_name": sheet_name,
+                "record_key": record_key,
             }
+        ).fetchone()
 
-            key_value = record.get(primary_key)
-
-            if key_value is None:
-                raise ValueError(
-                    f"Missing primary key in worksheet {sheet_name}."
-                )
-
-            record_key = str(key_value)
-            record_json = json.dumps(record, default=str)
-
-            existing = db.execute(
+        if existing:
+            db.execute(
                 text("""
-                    SELECT id
-                    FROM imported_sheet_records
+                    UPDATE imported_sheet_records
+                    SET record_data = :record_data
                     WHERE sheet_name = :sheet_name
                     AND record_key = :record_key
                 """),
                 {
                     "sheet_name": sheet_name,
                     "record_key": record_key,
+                    "record_data": record_json,
                 }
-            ).fetchone()
+            )
+            updated += 1
 
-            if existing:
-                db.execute(
-                    text("""
-                        UPDATE imported_sheet_records
-                        SET record_data = :record_data
-                        WHERE sheet_name = :sheet_name
-                        AND record_key = :record_key
-                    """),
-                    {
-                        "sheet_name": sheet_name,
-                        "record_key": record_key,
-                        "record_data": record_json,
-                    }
-                )
-                updated += 1
-
-            else:
-                db.execute(
-                    text("""
-                        INSERT INTO imported_sheet_records
-                        (sheet_name, record_key, record_data)
-                        VALUES (:sheet_name, :record_key, :record_data)
-                    """),
-                    {
-                        "sheet_name": sheet_name,
-                        "record_key": record_key,
-                        "record_data": record_json,
-                    }
-                )
-                inserted += 1
-
-        db.commit()
-
-    except Exception:
-        db.rollback()
-        raise
+        else:
+            db.execute(
+                text("""
+                    INSERT INTO imported_sheet_records
+                    (sheet_name, record_key, record_data)
+                    VALUES (:sheet_name, :record_key, :record_data)
+                """),
+                {
+                    "sheet_name": sheet_name,
+                    "record_key": record_key,
+                    "record_data": record_json,
+                }
+            )
+            inserted += 1
 
     return {
         "sheet_name": sheet_name,
