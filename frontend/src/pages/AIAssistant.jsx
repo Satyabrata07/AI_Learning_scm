@@ -2,6 +2,14 @@
 import { useEffect, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { renderToStaticMarkup } from 'react-dom/server';
+import {
+  Document,
+  HeadingLevel,
+  Packer,
+  Paragraph,
+  TextRun
+} from 'docx';
 
 const API_URL = 'http://127.0.0.1:8000/ai/chat';
 const HISTORY_API_URL = 'http://127.0.0.1:8000/ai/conversations';
@@ -219,8 +227,22 @@ function AIAssistant() {
   }
 
   // Export one conversation as a Markdown file
-  async function exportConversation(item) {
+  
+  // Export one conversation as PDF, Word, or Markdown
+  async function exportConversation(item, format = 'pdf') {
+    // Open PDF window immediately to avoid popup blocking.
+    const printWindow = format === 'pdf'
+      ? window.open('', '_blank')
+      : null;
+
+    if (format === 'pdf' && !printWindow) {
+      setError('Please allow pop-ups for this site to export a PDF.');
+      return;
+    }
+
     try {
+      setError('');
+
       const response = await fetch(
         `${HISTORY_API_URL}/${item.conversation_id}`
       );
@@ -231,52 +253,328 @@ function AIAssistant() {
 
       const data = await response.json();
 
-      const exportContent = [
-        `# ${data.title || 'SupplyIQ Conversation'}`,
-        '',
-        `Conversation ID: ${data.conversation_id}`,
-        `Provider: ${data.provider || 'NVIDIA'}`,
-        `Exported: ${new Date().toLocaleString()}`,
-        '',
-        '---',
-        '',
-        ...(data.messages || []).flatMap((chatMessage) => [
-          `## ${chatMessage.role === 'user' ? 'You' : 'SupplyIQ AI'}`,
-          '',
-          chatMessage.content,
-          '',
-          '---',
-          ''
-        ])
-      ].join('\n');
-
-      const blob = new Blob(
-        [exportContent],
-        { type: 'text/markdown;charset=utf-8' }
-      );
-
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-
       const safeTitle = (data.title || 'supplyiq-conversation')
         .replace(/[<>:"/\\|?*]+/g, '')
         .trim()
         .replace(/\s+/g, '-')
-        .slice(0, 70);
+        .slice(0, 70) || 'supplyiq-conversation';
 
-      link.href = url;
-      link.download = `${safeTitle || 'supplyiq-conversation'}.md`;
+      const chatMessages = data.messages || [];
 
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
+      // MARKDOWN EXPORT
+      if (format === 'md') {
+        const exportContent = [
+          `# ${data.title || 'SupplyIQ Conversation'}`,
+          '',
+          `Conversation ID: ${data.conversation_id}`,
+          `Provider: ${data.provider || 'NVIDIA'}`,
+          `Exported: ${new Date().toLocaleString()}`,
+          '',
+          '---',
+          '',
+          ...chatMessages.flatMap((chatMessage) => [
+            `## ${chatMessage.role === 'user' ? 'You' : 'SupplyIQ AI'}`,
+            '',
+            chatMessage.content || '',
+            '',
+            '---',
+            ''
+          ])
+        ].join('\n');
 
-      URL.revokeObjectURL(url);
+        const blob = new Blob(
+          [exportContent],
+          { type: 'text/markdown;charset=utf-8' }
+        );
+
+        downloadBlob(blob, `${safeTitle}.md`);
+        return;
+      }
+
+      // WORD EXPORT
+      if (format === 'docx') {
+        const children = [
+          new Paragraph({
+            text: data.title || 'SupplyIQ Conversation',
+            heading: HeadingLevel.TITLE
+          }),
+          new Paragraph({
+            text: `Conversation ID: ${data.conversation_id}`
+          }),
+          new Paragraph({
+            text: `Provider: ${data.provider || 'NVIDIA'}`
+          }),
+          new Paragraph({
+            text: `Exported: ${new Date().toLocaleString()}`
+          }),
+          new Paragraph({ text: '' })
+        ];
+
+        chatMessages.forEach((chatMessage) => {
+          children.push(
+            new Paragraph({
+              text: chatMessage.role === 'user'
+                ? 'You'
+                : 'SupplyIQ AI',
+              heading: HeadingLevel.HEADING_2
+            })
+          );
+
+          const lines = (chatMessage.content || '').split('\n');
+          let insideCodeBlock = false;
+
+          lines.forEach((line) => {
+            const trimmed = line.trim();
+
+            if (trimmed.startsWith('```')) {
+              insideCodeBlock = !insideCodeBlock;
+              return;
+            }
+
+            if (!trimmed) {
+              children.push(new Paragraph({ text: '' }));
+              return;
+            }
+
+            if (insideCodeBlock) {
+              children.push(
+                new Paragraph({
+                  children: [
+                    new TextRun({
+                      text: line,
+                      font: 'Courier New',
+                      size: 18
+                    })
+                  ]
+                })
+              );
+              return;
+            }
+
+            if (/^#{1,3}\s/.test(trimmed)) {
+              const level = trimmed.match(/^#+/)[0].length;
+              const heading = trimmed.replace(/^#{1,3}\s+/, '');
+
+              children.push(
+                new Paragraph({
+                  text: heading,
+                  heading: level === 1
+                    ? HeadingLevel.HEADING_1
+                    : level === 2
+                      ? HeadingLevel.HEADING_2
+                      : HeadingLevel.HEADING_3
+                })
+              );
+              return;
+            }
+
+            if (/^[-*]\s+/.test(trimmed)) {
+              children.push(
+                new Paragraph({
+                  text: trimmed.replace(/^[-*]\s+/, ''),
+                  bullet: { level: 0 }
+                })
+              );
+              return;
+            }
+
+            if (/^\d+[.)]\s+/.test(trimmed)) {
+              children.push(
+                new Paragraph({
+                  text: trimmed.replace(/^\d+[.)]\s+/, ''),
+                  bullet: { level: 0 }
+                })
+              );
+              return;
+            }
+
+            if (/^\|?[-:\s|]+\|?$/.test(trimmed)) {
+              return;
+            }
+
+            const plainText = trimmed
+              .replace(/^>\s?/, '')
+              .replace(/\*\*(.*?)\*\*/g, '$1')
+              .replace(/\*(.*?)\*/g, '$1')
+              .replace(/`(.*?)`/g, '$1')
+              .replace(/\[(.*?)\]\((.*?)\)/g, '$1 ($2)');
+
+            children.push(
+              new Paragraph({ text: plainText })
+            );
+          });
+
+          children.push(new Paragraph({ text: '' }));
+        });
+
+        const documentFile = new Document({
+          sections: [{ children }]
+        });
+
+        const blob = await Packer.toBlob(documentFile);
+
+        downloadBlob(blob, `${safeTitle}.docx`);
+        return;
+      }
+
+      // PDF EXPORT
+      if (format === 'pdf') {
+        const escapeHtml = (value) => String(value ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+
+        const messageHtml = chatMessages.map((chatMessage) => {
+          const role = chatMessage.role === 'user'
+            ? 'You'
+            : 'SupplyIQ AI';
+
+          const contentHtml = renderToStaticMarkup(
+            <ReactMarkdown remarkPlugins={[remarkGfm]}>
+              {chatMessage.content || ''}
+            </ReactMarkdown>
+          );
+
+          return `
+            <section class="message">
+              <h2>${escapeHtml(role)}</h2>
+              <div class="message-content">${contentHtml}</div>
+            </section>
+          `;
+        }).join('');
+
+        printWindow.document.open();
+
+        printWindow.document.write(`
+          <!doctype html>
+          <html>
+            <head>
+              <meta charset="utf-8" />
+              <title>${escapeHtml(data.title || 'SupplyIQ Conversation')}</title>
+
+              <style>
+                @page {
+                  size: A4;
+                  margin: 18mm;
+                }
+
+                body {
+                  font-family: Arial, Helvetica, sans-serif;
+                  color: #243247;
+                  font-size: 11pt;
+                  line-height: 1.6;
+                }
+
+                h1 {
+                  color: #17365d;
+                  font-size: 22pt;
+                  margin-bottom: 8px;
+                }
+
+                h2 {
+                  color: #245b9e;
+                  font-size: 13pt;
+                  border-bottom: 1px solid #dce4ef;
+                  padding-bottom: 5px;
+                  margin-top: 22px;
+                }
+
+                .metadata {
+                  color: #64748b;
+                  font-size: 9pt;
+                }
+
+                .message {
+                  page-break-inside: avoid;
+                }
+
+                p {
+                  margin: 7px 0;
+                }
+
+                table {
+                  width: 100%;
+                  border-collapse: collapse;
+                  margin: 12px 0;
+                }
+
+                th, td {
+                  border: 1px solid #cbd5e1;
+                  padding: 7px;
+                  text-align: left;
+                }
+
+                th {
+                  background: #eff5fc;
+                }
+
+                pre {
+                  white-space: pre-wrap;
+                  background: #f1f5f9;
+                  padding: 10px;
+                }
+
+                code {
+                  font-family: Consolas, monospace;
+                }
+
+                blockquote {
+                  border-left: 3px solid #4388e8;
+                  padding-left: 12px;
+                  color: #475569;
+                }
+
+                a {
+                  color: #2563eb;
+                }
+              </style>
+            </head>
+
+            <body>
+              <h1>${escapeHtml(data.title || 'SupplyIQ Conversation')}</h1>
+
+              <div class="metadata">
+                <p>Conversation ID: ${escapeHtml(data.conversation_id)}</p>
+                <p>Provider: ${escapeHtml(data.provider || 'NVIDIA')}</p>
+                <p>Exported: ${escapeHtml(new Date().toLocaleString())}</p>
+              </div>
+
+              ${messageHtml}
+            </body>
+          </html>
+        `);
+
+        printWindow.document.close();
+        printWindow.focus();
+        printWindow.print();
+      }
 
     } catch (err) {
-      setError(err.message);
+      if (printWindow && !printWindow.closed) {
+        printWindow.close();
+      }
+
+      setError(err.message || 'Could not export this conversation.');
     }
   }
+
+  // Download a generated file
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+
+    link.href = url;
+    link.download = filename;
+
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
 
   // Delete one conversation
   async function deleteChat(id) {
@@ -450,14 +748,34 @@ function AIAssistant() {
                 <div className="ai-history-item-actions">
 
                   <button
-                    type="button"
-                    className="ai-small-action"
-                    title="Rename conversation"
-                    onClick={() => renameChat(item)}
-                    disabled={deleting || loading}
-                  >
-                    Rename
-                  </button>
+  type="button"
+  className="ai-small-action"
+  title="Export as PDF"
+  onClick={() => exportConversation(item, 'pdf')}
+  disabled={deleting}
+>
+  PDF
+</button>
+
+<button
+  type="button"
+  className="ai-small-action"
+  title="Export as Word document"
+  onClick={() => exportConversation(item, 'docx')}
+  disabled={deleting}
+>
+  Word
+</button>
+
+<button
+  type="button"
+  className="ai-small-action"
+  title="Export as Markdown"
+  onClick={() => exportConversation(item, 'md')}
+  disabled={deleting}
+>
+  MD
+</button>
 
                   <button
                     type="button"
