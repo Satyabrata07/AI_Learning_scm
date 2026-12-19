@@ -6,7 +6,7 @@ function Sidebar({ activePage, onNavigate }) {
     { id: 'financial-analytics', label: 'Financial Analytics', icon: '◈' },
     { id: 'shipments', label: 'Shipments', icon: '⇢' },
     { id: 'inventory', label: 'Inventory', icon: '▣' },
-    { id: 'cost-analysis', label: 'Cost Analysis', icon: '⌁' },
+   { id: 'cost-analysis', label: 'Cost Analysis', icon: '₹' },
     { id: 'ai-assistant', label: 'AI Assistant', icon: '✧' },
     { id: 'reports', label: 'Reports', icon: '▧' },
   ];

@@ -3,12 +3,13 @@ import { useState } from 'react';
 import './App.css';
 
 import DataMapping from './pages/DataMapping';
-import Sidebar from './components/Sidebar';
+import Sidebar from './Components/Sidebar';
 import Dashboard from './pages/Dashboard';
 import PurchaseOrders from './pages/PurchaseOrders';
 import FinancialAnalytics from './pages/FinancialAnalytics';
 import Shipments from './pages/Shipments';
 import Inventory from './pages/Inventory';
+import CostAnalysis from './pages/CostAnalysis';
 
 function App() {
   const [activePage, setActivePage] = useState('overview');
@@ -32,6 +33,8 @@ function App() {
 
       case 'inventory':
         return <Inventory key="inventory" />;
+        case 'cost-analysis':
+  return <CostAnalysis key="cost-analysis" />;
 
       default:
         return (

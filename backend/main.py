@@ -4,7 +4,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from database import engine, Base
 import models
-from routers import purchase_orders, mappings, ingestion, analytics, shipments, inventory
+from services.ai import memory_models
+from routers import purchase_orders, mappings, ingestion, analytics, shipments, inventory, cost_analysis,ai_assistant
 
 # Create database tables
 Base.metadata.create_all(bind=engine)
@@ -35,7 +36,8 @@ app.include_router(ingestion.router)
 app.include_router(analytics.router)
 app.include_router(shipments.router)
 app.include_router(inventory.router)
-
+app.include_router(cost_analysis.router)
+app.include_router(ai_assistant.router)
 
 @app.get("/")
 def home():
