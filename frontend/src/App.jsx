@@ -10,6 +10,7 @@ import FinancialAnalytics from './pages/FinancialAnalytics';
 import Shipments from './pages/Shipments';
 import Inventory from './pages/Inventory';
 import CostAnalysis from './pages/CostAnalysis';
+import AIAssistant from './pages/AIAssistant';
 
 function App() {
   const [activePage, setActivePage] = useState('overview');
@@ -35,6 +36,8 @@ function App() {
         return <Inventory key="inventory" />;
         case 'cost-analysis':
   return <CostAnalysis key="cost-analysis" />;
+  case 'ai-assistant':
+  return <AIAssistant key="ai-assistant" />;
 
       default:
         return (

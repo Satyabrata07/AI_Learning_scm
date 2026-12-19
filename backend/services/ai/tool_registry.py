@@ -271,24 +271,139 @@ def get_tool_definitions():
 # 4. EXECUTE REGISTERED TOOLS
 # ============================================================
 
-def execute_tool(
-    db: Session,
-    tool_name: str,
-    arguments: dict
-):
+# ============================================================
+# 4. VALIDATE AND EXECUTE REGISTERED TOOLS
+# ============================================================
+
+def validate_argument_type(value, annotation, argument_name):
     """
-    Execute an approved business tool.
+    Validate an AI-provided argument against its Python
+    type annotation.
 
-    Only functions registered in TOOL_REGISTRY can execute.
-    The database session is injected by the backend.
+    Supports:
+    - str
+    - int
+    - float
+    - bool
+    - list and list[T]
+    - dict and dict[K, V]
+    - Optional types
+    - Union types
     """
 
-    function = TOOL_REGISTRY.get(tool_name)
+    if annotation is inspect.Parameter.empty:
+        return
 
-    if function is None:
-        raise ValueError(
-            f"Tool '{tool_name}' is not registered."
+    if annotation is None or annotation is type(None):
+        if value is not None:
+            raise ValueError(
+                f"Argument '{argument_name}' must be None."
+            )
+        return
+
+    if annotation is str:
+        valid = isinstance(value, str)
+
+    elif annotation is bool:
+        valid = isinstance(value, bool)
+
+    elif annotation is int:
+        valid = isinstance(value, int) and not isinstance(value, bool)
+
+    elif annotation is float:
+        valid = (
+            isinstance(value, (int, float))
+            and not isinstance(value, bool)
         )
+
+    elif annotation is dict:
+        valid = isinstance(value, dict)
+
+    elif annotation is list:
+        valid = isinstance(value, list)
+
+    else:
+        origin = get_origin(annotation)
+        args = get_args(annotation)
+
+        # Optional and Union types
+        if origin in (Union, types.UnionType):
+            errors = []
+
+            for possible_type in args:
+                try:
+                    validate_argument_type(
+                        value,
+                        possible_type,
+                        argument_name
+                    )
+                    return
+                except ValueError as error:
+                    errors.append(str(error))
+
+            raise ValueError(
+                f"Argument '{argument_name}' does not match "
+                f"any allowed type."
+            )
+
+        # Typed lists, for example list[str]
+        elif origin is list:
+            if not isinstance(value, list):
+                raise ValueError(
+                    f"Argument '{argument_name}' must be a list."
+                )
+
+            if args:
+                for index, item in enumerate(value):
+                    validate_argument_type(
+                        item,
+                        args[0],
+                        f"{argument_name}[{index}]"
+                    )
+
+            return
+
+        # Typed dictionaries, for example dict[str, int]
+        elif origin is dict:
+            if not isinstance(value, dict):
+                raise ValueError(
+                    f"Argument '{argument_name}' must be a dictionary."
+                )
+
+            if len(args) == 2:
+                for key, item in value.items():
+                    validate_argument_type(
+                        key,
+                        args[0],
+                        f"{argument_name} key"
+                    )
+
+                    validate_argument_type(
+                        item,
+                        args[1],
+                        f"{argument_name}[{key}]"
+                    )
+
+            return
+
+        else:
+            # Unknown annotations are not rejected solely
+            # because this validator cannot interpret them.
+            return
+
+    if not valid:
+        raise ValueError(
+            f"Invalid type for argument '{argument_name}'. "
+            f"Expected {annotation}, "
+            f"received {type(value).__name__}."
+        )
+
+
+def validate_tool_arguments(function, arguments):
+    """
+    Validate required arguments, unexpected arguments
+    and Python types before executing a business tool.
+    """
 
     if not isinstance(arguments, dict):
         raise ValueError(
@@ -297,12 +412,18 @@ def execute_tool(
 
     signature = inspect.signature(function)
 
+    try:
+        type_hints = get_type_hints(function)
+    except Exception:
+        type_hints = {}
+
     allowed_arguments = {
         name
         for name in signature.parameters
         if name != "db"
     }
 
+    # 1. Reject unexpected arguments
     unexpected_arguments = (
         set(arguments) - allowed_arguments
     )
@@ -313,8 +434,67 @@ def execute_tool(
             + ", ".join(sorted(unexpected_arguments))
         )
 
-    return function(db=db, **arguments)
+    # 2. Check required arguments
+    for name, parameter in signature.parameters.items():
 
+        if name == "db":
+            continue
+
+        if (
+            parameter.default is inspect.Parameter.empty
+            and name not in arguments
+        ):
+            raise ValueError(
+                f"Missing required argument: '{name}'."
+            )
+
+    # 3. Validate argument types
+    for name, value in arguments.items():
+
+        annotation = type_hints.get(
+            name,
+            signature.parameters[name].annotation
+        )
+
+        validate_argument_type(
+            value,
+            annotation,
+            name
+        )
+
+    return True
+
+
+def execute_tool(
+    db: Session,
+    tool_name: str,
+    arguments: dict
+):
+    """
+    Execute an approved business tool.
+
+    Only functions registered in TOOL_REGISTRY can execute.
+    The database session is injected by the backend.
+
+    All AI-generated arguments are validated before execution.
+    """
+
+    function = TOOL_REGISTRY.get(tool_name)
+
+    # 1. Verify tool is registered
+    if function is None:
+        raise ValueError(
+            f"Tool '{tool_name}' is not registered."
+        )
+
+    # 2. Validate arguments
+    validate_tool_arguments(
+        function=function,
+        arguments=arguments
+    )
+
+    # 3. Execute only after successful validation
+    return function(db=db, **arguments)
 
 # ============================================================
 # 5. REGISTRY INFORMATION
