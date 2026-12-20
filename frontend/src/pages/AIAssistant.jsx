@@ -1,4 +1,4 @@
-
+import API_BASE_URL from '../config';
 import { useEffect, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
