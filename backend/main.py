@@ -2,11 +2,11 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+
 from database import engine, Base
 import models
 from services.ai import memory_models
-from routers import purchase_orders, mappings, ingestion, analytics, shipments, inventory, cost_analysis,ai_assistant
-
+from routers import purchase_orders, mappings, ingestion, analytics, shipments, inventory, cost_analysis, ai_assistant, google_drive
 # Create database tables
 Base.metadata.create_all(bind=engine)
 
@@ -22,7 +22,10 @@ app = FastAPI(
 # Allow React frontend to communicate with FastAPI
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=[
+    "http://localhost:5173",
+    "https://tours-offers-updated-base.trycloudflare.com",
+],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -38,6 +41,7 @@ app.include_router(shipments.router)
 app.include_router(inventory.router)
 app.include_router(cost_analysis.router)
 app.include_router(ai_assistant.router)
+app.include_router(google_drive.router)
 
 @app.get("/")
 def home():
